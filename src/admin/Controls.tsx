@@ -84,9 +84,9 @@ export function GameOrder({ draft, games, dict, change }: {
         </tr>)}</tbody>
       </table></div>
     </>}
-    <h2>Временные закрепления</h2>
-    <p className="adm-note">Закрепление применяется при сортировке «Высокая оценка», если игра соответствует фильтрам и допуску в каталог.</p>
-    <div className="adm-table"><table><thead><tr><th>Игра</th><th>Позиция</th><th>Область</th><th>Период</th><th>Активно</th><th /></tr></thead>
+    <h2>Закрепления в блоке «Игры в центре внимания»</h2>
+    <p className="adm-note">Позиция задаёт порядок в тематическом блоке. Блок показывается при сортировке «Высокая оценка» и учитывает фильтры.</p>
+    <div className="adm-table"><table><thead><tr><th>Игра</th><th>Позиция в блоке</th><th>Область</th><th>Период</th><th>Активно</th><th /></tr></thead>
       <tbody>{draft.pins.map(p => <tr key={p.id}><td>{games.find(g => g.id === p.gameId)?.name ?? p.gameId}</td><td>{p.position}</td>
         <td>{p.scope === 'all' ? 'Все подходящие' : p.scope === 'main' ? 'Главная' : p.path}</td>
         <td>{p.start || '—'} → {p.end || '—'}</td><td>{p.active ? 'Да' : 'Нет'}</td><td className="adm-actions">
@@ -95,7 +95,7 @@ export function GameOrder({ draft, games, dict, change }: {
         </td></tr>)}</tbody></table></div>
     <GameChoices games={games} value={pin.gameId} change={gameId => update({ gameId })} searchLabel="Поиск игры для закрепления" />
     <div className="adm-row">
-      <Input label="Позиция" type="number" value={pin.position} change={v => update({ position: +v })} />
+      <Input label="Позиция в блоке" type="number" value={pin.position} change={v => update({ position: +v })} />
       <Input label="Начало" type="date" value={pin.start} change={start => update({ start })} />
       <Input label="Окончание" type="date" value={pin.end} change={end => update({ end })} />
       <Choice label="Область закрепления" value={pin.scope} change={v => update({ scope: v as Pin['scope'] })}

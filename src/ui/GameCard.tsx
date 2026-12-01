@@ -73,7 +73,7 @@ function PlatformBadges({ slugs, d, onNav }: { slugs: string[]; d: Dictionaries;
 
 type GameCardProps = {
   game: Game;
-  position: number;
+  position?: number;
   dicts: Dictionaries;
   onNav: (url: string) => void;
   readerRating?: ReaderRating;

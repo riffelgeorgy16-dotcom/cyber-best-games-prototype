@@ -153,30 +153,22 @@ export function effectiveDictionaries(state: AdminState): Dictionaries {
   return result;
 }
 
-export function gameOrder(games: Game[], route: CatalogState, state: AdminState, today = todayISO()) {
-  const sorted = filterGames(games, { ...route, defaultSort: route.defaultSort ?? state.settings.defaultSort });
-  if ((route.sort ?? route.defaultSort ?? state.settings.defaultSort) !== 'rating-desc' || !state.pins.length) return { games: sorted, pinnedIds: new Set<string>() };
-  const path = buildPath(route);
-  const eligible = new Map(sorted.map(g => [g.id, g]));
-  const applicable = state.pins.filter(p => p.active && (!p.start || p.start <= today) && (!p.end || p.end >= today) &&
-    (p.scope === 'all' || (p.scope === 'main' && path === CONFIG.base) || (p.scope === 'page' && p.path === path)));
-  const ordered = [...sorted];
-  const placed = new Set<string>();
-  let nextPosition = 0;
-  for (const pin of applicable.sort((a, b) => a.position - b.position)) {
-    const game = eligible.get(pin.gameId);
-    if (!game || placed.has(game.id)) continue;
-    ordered.splice(ordered.indexOf(game), 1);
-    const position = Math.max(nextPosition, pin.position - 1);
-    ordered.splice(position, 0, game);
-    nextPosition = position + 1;
-    placed.add(game.id);
-  }
-  return { games: ordered, pinnedIds: placed };
+export function orderedGames(games: Game[], route: CatalogState, state: AdminState) {
+  return filterGames(games, { ...route, defaultSort: route.defaultSort ?? state.settings.defaultSort });
 }
 
-export function orderedGames(games: Game[], route: CatalogState, state: AdminState, today = todayISO()) {
-  return gameOrder(games, route, state, today).games;
+export function featuredGames(listedGames: Game[], route: CatalogState, state: AdminState, today = todayISO()): Game[] {
+  if ((route.sort ?? route.defaultSort ?? state.settings.defaultSort) !== 'rating-desc' || !state.pins.length) return [];
+  const path = buildPath(route);
+  const candidates = new Map(listedGames.map(game => [game.id, game]));
+  const applicable = state.pins.filter(p => p.active && (!p.start || p.start <= today) && (!p.end || p.end >= today) &&
+    (p.scope === 'all' || (p.scope === 'main' && path === CONFIG.base) || (p.scope === 'page' && p.path === path)));
+  return applicable.sort((a, b) => a.position - b.position).flatMap(pin => {
+    const game = candidates.get(pin.gameId);
+    if (!game) return [];
+    candidates.delete(pin.gameId);
+    return [game];
+  });
 }
 
 export function availableGames(state: AdminState, today = todayISO()) {

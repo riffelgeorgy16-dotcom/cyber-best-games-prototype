@@ -7,7 +7,7 @@ import { catalogEligibleGames, selectReleaseBlocks } from '../src/core/releases'
 import { paginate } from '../src/core/catalog';
 import { computeSeo } from '../src/core/seo';
 import { buildUrl, classifySegment, parseUrl } from '../src/core/route';
-import { defaultAdmin, effectiveDictionaries, effectiveGames, gameOrder, orderedGames, originalChoices, parseAdmin } from '../src/admin/model';
+import { defaultAdmin, effectiveDictionaries, effectiveGames, featuredGames, orderedGames, originalChoices, parseAdmin } from '../src/admin/model';
 import { previewSheet } from '../src/admin/sheets';
 import type { Game } from '../src/core/types';
 
@@ -19,23 +19,25 @@ const sample = (id: string, score = 8, mutation: Partial<Game> = {}): Game => ({
 const today = '2026-11-25';
 
 describe('администрирование каталога', () => {
-  it('применяет приоритет только после оценки и закрепляет только допустимые игры', () => {
+  it('сохраняет рейтинг и выбирает допустимые игры для тематического блока', () => {
     const a = sample('a', 9), b = sample('b', 8), c = sample('c', 9, { priority: 5 });
     const blocked = sample('blocked', 10, { status: 'upcoming' });
     const untallied = sample('unrated', 7, { rating: undefined });
     const pin = { id: 'p', gameId: 'b', position: 1, active: true, scope: 'page' as const,
       path: '/games/best/pc/', start: '', end: '2026-11-26' };
-    const state = { ...defaultAdmin, pins: [pin, { ...pin, id: 'blocked', gameId: 'blocked' }] };
+    const state = { ...defaultAdmin, pins: [{ ...pin, position: 49 }, { ...pin, id: 'second', gameId: 'c', position: 50 },
+      { ...pin, id: 'duplicate', position: 51 }, { ...pin, id: 'blocked', gameId: 'blocked' }] };
     const source = [a, b, c, blocked, untallied, sample('excluded', 8, { excluded: true })];
     const games = catalogEligibleGames(source, today);
     expect(games.map(g => g.id)).toEqual(['a', 'b', 'c']);
-    expect(orderedGames(games, { page: 1, platform: 'pc' }, state, today).map(g => g.id)).toEqual(['b', 'c', 'a']);
-    expect(orderedGames(games, { page: 1, platform: 'pc' }, state, '2026-11-27').map(g => g.id)).toEqual(['c', 'a', 'b']);
-    expect(orderedGames(games, { page: 1, platform: 'pc', sort: 'alpha' }, state, today).map(g => g.id)).toEqual(['a', 'b', 'c']);
-    expect(orderedGames(games, { page: 1 }, state, today).map(g => g.id)).toEqual(['c', 'a', 'b']);
-    expect([...gameOrder(games, { page: 1, platform: 'pc' }, state, today).pinnedIds]).toEqual(['b']);
-    expect(gameOrder(games, { page: 1, platform: 'pc', sort: 'alpha' }, state, today).pinnedIds.size).toBe(0);
-    expect(gameOrder(games, { page: 1 }, state, today).pinnedIds.size).toBe(0);
+    const route = { page: 1, platform: 'pc' };
+    const listed = orderedGames(games, route, state);
+    expect(listed.map(g => g.id)).toEqual(['c', 'a', 'b']);
+    expect(featuredGames(listed, route, state, today).map(g => g.id)).toEqual(['b', 'c']);
+    expect(featuredGames(listed, route, state, '2026-11-27')).toEqual([]);
+    expect(featuredGames(listed, { ...route, sort: 'alpha' }, state, today)).toEqual([]);
+    expect(featuredGames(listed, { page: 1 }, state, today)).toEqual([]);
+    expect(featuredGames([a, c], route, state, today)).toEqual([c]);
   });
 
   it('берёт редакционные статусы и учитывает закрепление только среди подходящих релизов', () => {

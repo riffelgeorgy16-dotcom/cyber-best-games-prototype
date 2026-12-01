@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { activeStories, defaultAdmin, effectiveDictionaries, effectiveGames, gameOrder, type AdminState } from '../admin/model';
+import { activeStories, defaultAdmin, effectiveDictionaries, effectiveGames, featuredGames, orderedGames, type AdminState } from '../admin/model';
 import { CONFIG } from '../core/config';
 import { parseUrl, buildUrl, buildPath } from '../core/route';
 import { paginate } from '../core/catalog';
@@ -83,8 +83,8 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
   }, [url]);
 
   const state: CatalogState | null = route.kind === 'ok' ? route.state : null;
-  const order = useMemo(() => state ? gameOrder(ALL, state, config) : undefined, [ALL, state, config]);
-  const slice = useMemo(() => paginate(order?.games ?? [], state?.page ?? 1, perPage), [order, state, perPage]);
+  const listed = useMemo(() => state ? orderedGames(ALL, state, config) : [], [ALL, state, config]);
+  const slice = useMemo(() => paginate(listed, state?.page ?? 1, perPage), [listed, state, perPage]);
   const notFound = route.kind === 'not_found' || (state !== null && slice.outOfRange && slice.total > 0);
   const notFoundReason =
     route.kind === 'not_found' ? route.reason : notFound ? `Страницы ${state?.page} нет: всего страниц ${slice.pages}` : '';
@@ -111,12 +111,9 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
     go(buildUrl({ ...state, page: state.page + 1 }));
   };
   const start = appendFrom !== null && state && appendFrom < state.page ? appendFrom : null;
-  const shown = start !== null && state ? (order?.games ?? []).slice((start - 1) * perPage, state.page * perPage) : slice.items;
+  const shown = start !== null && state ? listed.slice((start - 1) * perPage, state.page * perPage) : slice.items;
   const shownOffset = start !== null ? (start - 1) * perPage : slice.offset;
-  const firstUnpinned = shownOffset === 0 && order?.pinnedIds.size
-    ? shown.findIndex(game => !order.pinnedIds.has(game.id))
-    : 0;
-  const featuredCount = firstUnpinned < 0 ? shown.length : firstUnpinned;
+  const featured = state && shownOffset === 0 ? featuredGames(listed, state, config) : [];
   const allIssues = start !== null
     ? [...issues, { level: 'info' as const, code: 'more', what: `«Показать еще»: на экране страницы ${start}-${state?.page} (${shown.length} карточек). Метатеги и ItemList - по текущей странице ${state?.page}, как при прямом заходе` }]
     : issues;
@@ -128,8 +125,8 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
     go(to);
   };
   const openRating = (game: Game) => { setSavedRating(null); setRatingGame(game); };
-  const renderCatalogCard = (game: Game, index: number) => (
-    <GameCard key={game.id} game={game} position={shownOffset + index + 1}
+  const renderCatalogCard = (game: Game, index?: number) => (
+    <GameCard key={game.id} game={game} position={index === undefined ? undefined : shownOffset + index + 1}
       dicts={D} onNav={navigate} onHoverGame={setHoverGame} onFocusGame={setFocusGame}
       readerRating={ratings.get(game.id)} onRate={() => openRating(game)} />
   );
@@ -208,16 +205,16 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
               ) : (
                 <>
                   <Pagination state={state} pages={slice.pages} onNav={navigate} placement="top" />
-                  {featuredCount > 0 && (
+                  {featured.length > 0 && (
                     <section className="recommendations" aria-labelledby="recommendations-title">
                       <div className="recommendations-header">
-                        <h2 id="recommendations-title">Рекомендует КИБЕР</h2>
-                        <p>Игры, на которые стоит обратить внимание.</p>
+                        <h2 id="recommendations-title">Игры в центре внимания</h2>
+                        <p>Подборка редакции по актуальной теме.</p>
                       </div>
-                      <div className="grid">{shown.slice(0, featuredCount).map(renderCatalogCard)}</div>
+                      <div className="grid">{featured.map(game => renderCatalogCard(game))}</div>
                     </section>
                   )}
-                  {featuredCount > 0 && <h2 className="catalog-grid-title">Все лучшие игры</h2>}
+                  {featured.length > 0 && <h2 className="catalog-grid-title">Все лучшие игры</h2>}
                   <div className="grid">{shown.map(renderCatalogCard)}</div>
                   {state.page < slice.pages && (
                     <div className="more-wrap">
