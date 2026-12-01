@@ -13,7 +13,8 @@ const emptyGame: Game = { id: '', name: '', subscribers: 0, year: 0, releaseDate
 function GameForm({ initial, existing, games, dict, onApply, onCancel }: {
   initial: Game; existing?: string; games: Game[]; dict: Dictionaries; onApply: (game: Game) => void; onCancel: () => void;
 }) {
-  const [game, set] = useState<Game>({ ...initial, cover: initial.cover || undefined, url: initial.url || undefined,
+  const [game, set] = useState<Game>({ ...initial, nameRu: undefined,
+    aliases: [...new Set([...(initial.aliases ?? []), initial.nameRu].filter((v): v is string => !!v))], cover: initial.cover || undefined, url: initial.url || undefined,
     status: gameStatus(initial) });
   const [score, setScore] = useState(initial.rating?.value.toString() ?? '');
   const [errors, setErrors] = useState<string[]>([]);
@@ -35,8 +36,11 @@ function GameForm({ initial, existing, games, dict, onApply, onCancel }: {
       else delete sources.cover;
     }
     const releaseDate = game.releaseDate || (game.datePrecision === 'year' && game.year >= 1000 ? game.year + '-01-01' : '');
-    const candidate = { ...game, releaseDate, id: game.id.trim(), name: game.name.trim(), sources, rating,
-      tagId: game.tagId || undefined, url: game.url || (game.tagId ? 'https://cyber.sports.ru/games/' + game.tagId + '/' : undefined),
+    const url = game.url?.trim() || undefined;
+    const tagId = url?.match(/^https?:\/\/cyber\.sports\.ru\/games\/([a-z0-9-]+)\/?$/i)?.[1];
+    const candidate = { ...game, releaseDate, id: game.id || crypto.randomUUID(), name: game.name.trim(), sources, rating,
+      aliases: [...new Set((game.aliases ?? []).map(alias => alias.trim()).filter(Boolean))],
+      tagId, url,
       coverSource: game.cover !== initial.cover ? sources.cover : game.coverSource };
     const result = validateGame(candidate, dict, games, existing);
     setErrors(result.errors);
@@ -46,12 +50,10 @@ function GameForm({ initial, existing, games, dict, onApply, onCancel }: {
     <h2>{existing ? 'Редактирование игры' : 'Новая игра'}</h2>
     <div className="adm-game-form">
       <div className="adm-form">
-        <Input label="ID игры" value={game.id} readOnly={!!existing} change={id => update({ id })} />
         <Input label="Основное название" value={game.name} change={name => update({ name })} />
-        <Input label="Название на русском языке" value={game.nameRu} change={nameRu => update({ nameRu })} />
         <Input label="Синонимы через точку с запятой" value={game.aliases?.join(';')} change={v => update({ aliases: v.split(';') })} />
         <div className="adm-row">
-          <Input label="ID тега Кибера" value={game.tagId} change={tagId => update({ tagId })} />
+          <Input label="ID тега Кибера" value={game.cyberTagId} change={v => update({ cyberTagId: v.trim() })} />
           <Input label="URL тега Кибера" value={game.url} change={url => update({ url })} />
         </div>
         <div className="adm-row">
@@ -66,12 +68,8 @@ function GameForm({ initial, existing, games, dict, onApply, onCancel }: {
           <ChoiceChecks label="Платформы" options={dictionaryOptions(dict.platforms)} values={game.platforms} change={platforms => update({ platforms })} />
         </div>
         <Input label="Рейтинг от 0 до 10" value={score} change={setScore} />
-        <div className="adm-row">
-          <Input label="Подписчики тега" type="number" value={game.subscribers} change={v => update({ subscribers: +v })} />
-          <Input label="Приоритет при равных баллах" type="number" value={game.priority ?? 0} change={v => update({ priority: +v })} />
-        </div>
         <Toggle label="Исключить из каталога" checked={!!game.excluded} change={excluded => update({ excluded })} />
-        {sameName && <p className="adm-note">В базе уже есть «{sameName.name}» с ID {sameName.id}. Проверьте издание.</p>}
+        {sameName && <p className="adm-note">В базе уже есть игра «{sameName.name}». Проверьте издание.</p>}
         {errors.length > 0 && <ul className="adm-error" role="alert">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
         <div className="adm-actions"><button className="adm-primary" type="submit">Применить к черновику</button><button type="button" onClick={onCancel}>К списку игр</button></div>
       </div>
@@ -98,12 +96,12 @@ export function Games({ games, dict, selected, setSelected, apply }: { games: Ga
   if (form) return <GameForm initial={form.game} existing={form.existing} games={games} dict={dict}
     onApply={g => { apply(g); edit(undefined); setMessage('Карточка записана в черновик. Нажмите «Сохранить».'); }} onCancel={() => edit(undefined)} />;
   const query = normalize(q);
-  const rows = games.filter(g => (!query || matchesName(g, query) || g.id.includes(q.toLowerCase().trim())) &&
+  const rows = games.filter(g => (!query || matchesName(g, query) || (g.cyberTagId ?? '').includes(q.trim())) &&
     (!filter.platform || g.platforms.includes(filter.platform)) && (!filter.genre || g.genres.includes(filter.genre)) &&
     (!filter.status || gameStatus(g) === filter.status) && (!filter.noScore || !g.rating) && (!filter.noCover || !g.cover) &&
     (!filter.incomplete || missing(g)) && (!filter.excluded || g.excluded))
     .sort((a, b) => sort === 'score' ? (b.rating?.value ?? -1) - (a.rating?.value ?? -1)
-      : sort === 'date' ? b.releaseDate.localeCompare(a.releaseDate) : sort === 'id' ? a.id.localeCompare(b.id) : a.name.localeCompare(b.name, 'ru'));
+      : sort === 'date' ? b.releaseDate.localeCompare(a.releaseDate) : sort === 'tag' ? (Number(a.cyberTagId || Infinity) - Number(b.cyberTagId || Infinity) || a.name.localeCompare(b.name, 'ru')) : a.name.localeCompare(b.name, 'ru'));
   const maximum = Math.max(1, Math.ceil(rows.length / 25));
   const current = Math.min(page, maximum);
   const visible = rows.slice((current - 1) * 25, current * 25);
@@ -118,12 +116,12 @@ export function Games({ games, dict, selected, setSelected, apply }: { games: Ga
     <div className="adm-actions"><button className="adm-primary" onClick={() => edit({ game: emptyGame })}>Добавить игру вручную</button></div>
     {message && <p role="status">{message}</p>}
     <div className="adm-row">
-      <Input label="Название или ID" value={q} change={v => { search(v); setPage(1); }} />
+      <Input label="Название или ID тега Кибера" value={q} change={v => { search(v); setPage(1); }} />
       <Choice label="Платформа" value={filter.platform} change={v => set({ platform: v })} options={dictionaryOptions(dict.platforms)} empty="Все" />
       <Choice label="Жанр" value={filter.genre} change={v => set({ genre: v })} options={dictionaryOptions(dict.genres)} empty="Все" />
       <Choice label="Статус" value={filter.status} change={v => set({ status: v })} options={statusOptions} empty="Все" />
       <Choice label="Сортировка" value={sort} change={v => { setSort(v); setPage(1); }}
-        options={[{ id: 'name', label: 'По названию' }, { id: 'id', label: 'По ID' }, { id: 'score', label: 'По баллу' }, { id: 'date', label: 'По дате' }]} />
+        options={[{ id: 'name', label: 'По названию' }, { id: 'tag', label: 'По ID тега' }, { id: 'score', label: 'По баллу' }, { id: 'date', label: 'По дате' }]} />
     </div>
     <div className="adm-actions">
       <Toggle label="Без оценки" checked={filter.noScore} change={noScore => set({ noScore })} />
@@ -134,10 +132,10 @@ export function Games({ games, dict, selected, setSelected, apply }: { games: Ga
     </div>
     <div className="adm-table"><table>
       <thead><tr><th><input type="checkbox" aria-label="Выбрать страницу" checked={!!visible.length && visible.every(g => selected.has(g.id))} onChange={e => toggle(visible.map(g => g.id), e.target.checked)} /></th>
-        <th>Обложка</th><th>Игра</th><th>ID</th><th>Балл</th><th>Дата</th><th>Статус</th><th /></tr></thead>
+        <th>Обложка</th><th>Игра</th><th>ID тега Кибера</th><th>Балл</th><th>Дата</th><th>Статус</th><th /></tr></thead>
       <tbody>{visible.map(g => <tr key={g.id}>
         <td><input type="checkbox" aria-label={'Выбрать ' + g.name} checked={selected.has(g.id)} onChange={e => toggle([g.id], e.target.checked)} /></td>
-        <td>{g.cover && <img className="adm-thumb" src={g.cover} alt="" loading="lazy" />}</td><td>{g.name}</td><td>{g.id}</td>
+        <td>{g.cover && <img className="adm-thumb" src={g.cover} alt="" loading="lazy" />}</td><td>{g.name}</td><td>{g.cyberTagId || '—'}</td>
         <td>{g.rating?.value ?? '—'}</td><td>{g.releaseDate || '—'}</td><td>{statusLabels[gameStatus(g)]}{g.excluded && ' · исключена'}</td>
         <td><button onClick={() => edit({ game: g, existing: g.id })}>Редактировать</button></td>
       </tr>)}</tbody>

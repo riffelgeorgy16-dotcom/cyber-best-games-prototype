@@ -1,8 +1,9 @@
 import Papa from 'papaparse';
 import { validateGame } from './model';
+import { normalize } from '../core/catalog';
 import type { Dictionaries, Game } from '../core/types';
 
-export const columns = ['id', 'name', 'nameRu', 'aliases', 'url', 'tagId', 'description', 'releaseDate', 'datePrecision',
+export const columns = ['id', 'name', 'nameRu', 'aliases', 'url', 'tagId', 'cyberTagId', 'description', 'releaseDate', 'datePrecision',
   'year', 'status', 'genres', 'platforms', 'rating', 'ratingUrl', 'cover', 'coverAlt', 'backdropLeft', 'backdropRight',
   'subscribers', 'priority', 'excluded', 'wikidata', 'origin'] as const;
 export type Column = typeof columns[number];
@@ -46,18 +47,24 @@ export async function readSheet(file: File): Promise<Sheet> {
 export type SheetMapping = Partial<Record<Column, number>>;
 
 type ImportRow = { line: number; id: string; name: string; errors: string[]; action: 'new' | 'update'; game?: Game; warning?: string };
-export function previewSheet(sheet: Sheet, map: SheetMapping, games: Game[], dict: Dictionaries, clear: boolean): ImportRow[] {
+export function previewSheet(sheet: Sheet, map: SheetMapping, games: Game[], dict: Dictionaries, clear: boolean, addOnly = false): ImportRow[] {
   const original = new Map(games.map(g => [g.id, g]));
   const working = new Map(original);
   const seen = new Set<string>();
+  const names = new Set(addOnly ? games.map(game => normalize(game.name)) : []);
   return sheet.rows.map(({ cells, line, error }) => {
-    const id = map.id === undefined ? '' : cells[map.id]?.trim() ?? '';
-    const old = original.get(id);
+    const suppliedId = map.id === undefined ? '' : cells[map.id]?.trim() ?? '';
+    const old = original.get(suppliedId);
     const name = map.name === undefined ? old?.name ?? '' : cells[map.name]?.trim() || old?.name || '';
+    const id = suppliedId || (addOnly && name ? crypto.randomUUID() : '');
     const fail = (errors: string[]) => ({ line, id, name, errors, action: old ? 'update' as const : 'new' as const });
     if (error) return fail([error]);
     if (!id || seen.has(id)) return fail([id ? 'Повтор ID в таблице.' : 'Нужен ID игры.']);
     seen.add(id);
+    if (addOnly && old) return fail(['Игра уже есть в каталоге.']);
+    if (addOnly && !suppliedId && names.has(normalize(name))) {
+      return fail(['Игра с таким названием уже есть. Для отдельного издания укажите его название или уникальный ID.']);
+    }
     const candidate: Record<string, unknown> = { id, name, subscribers: 0, year: 0, releaseDate: '', wikidata: '',
       datePrecision: 'day', genres: [], platforms: [], status: 'unconfirmed', ...old,
       sources: { ...old?.sources, record: 'Табличный импорт' } };
@@ -66,11 +73,11 @@ export function previewSheet(sheet: Sheet, map: SheetMapping, games: Game[], dic
       return index === undefined ? undefined : cells[index]?.trim() || (clear ? '' : undefined);
     };
     for (const column of columns) {
-      if (['id', 'rating', 'ratingUrl', 'origin'].includes(column)) continue;
+      if (['id', 'rating', 'ratingUrl', 'origin', 'priority'].includes(column)) continue;
       const value = supplied(column);
       if (value === undefined) continue;
       if (['genres', 'platforms', 'aliases'].includes(column)) candidate[column] = [...new Set(value.split(/[;|]/).map(v => v.trim()).filter(Boolean))];
-      else if (['subscribers', 'year', 'priority'].includes(column)) candidate[column] = value ? Number(value) : 0;
+      else if (['subscribers', 'year'].includes(column)) candidate[column] = value ? Number(value) : 0;
       else if (column === 'excluded') {
         const normalized = value.toLowerCase();
         if (!['', 'true', 'false', '1', '0', 'да', 'нет'].includes(normalized)) return fail(['Поле excluded принимает да/нет или true/false.']);
@@ -108,7 +115,10 @@ export function previewSheet(sheet: Sheet, map: SheetMapping, games: Game[], dic
     } else if (old?.rating && ratingUrl !== undefined) candidate.rating = { ...old.rating, url: ratingUrl || undefined };
     if (supplied('origin') !== undefined) source.record = supplied('origin') || 'Табличный импорт';
     const matched = validateGame(candidate, dict, [...working.values()], old?.id);
-    if (matched.game && !matched.errors.length) working.set(id, matched.game);
+    if (matched.game && !matched.errors.length) {
+      working.set(id, matched.game);
+      if (addOnly) names.add(normalize(matched.game.name));
+    }
     const possibleName = !old && games.find(g => g.name.toLowerCase() === name.toLowerCase());
     return { ...fail(matched.errors), game: matched.game, warning: possibleName ? 'Совпадает название с ' + possibleName.id : undefined };
   });

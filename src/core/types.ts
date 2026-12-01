@@ -27,6 +27,7 @@ export interface Game {
   excluded?: boolean;
   priority?: number;
   tagId?: string;
+  cyberTagId?: string;
   nameRu?: string;
   aliases?: string[];
   description?: string;

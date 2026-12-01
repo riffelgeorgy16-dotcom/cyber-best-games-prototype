@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { CONFIG } from '../core/config';
 import { buildPath, parseUrl } from '../core/route';
-import { sortGames } from '../core/catalog';
+import { formatRating, sortGames } from '../core/catalog';
+import { catalogEligibleGames } from '../core/releases';
 import type { CatalogState, Dictionaries, Game } from '../core/types';
-import { blockKeys, blockTitles, media, originalChoices, type AdminState, type BlockKey, type FilterKind, type Pin, type Story } from './model';
+import { blockKeys, blockTitles, media, originalChoices, type AdminState, type Block, type FilterKind, type Pin, type Story } from './model';
 import { Choice, GameChoices, Input, Move, PagePicker, Toggle, move } from './fields';
 
 type Change = (state: AdminState) => void;
@@ -51,26 +52,37 @@ export function FilterEditor({ draft, change }: { draft: AdminState; change: Cha
   </div>;
 }
 
-export function GameOrder({ draft, games, dict, change, apply }: {
-  draft: AdminState; games: Game[]; dict: Dictionaries; change: Change; apply: (game: Game) => void;
+export function GameOrder({ draft, games, dict, change }: {
+  draft: AdminState; games: Game[]; dict: Dictionaries; change: Change;
 }) {
   const [selected, select] = useState('');
   const [pin, setPin] = useState<Pin>({ id: '', gameId: '', position: 1, scope: 'main', path: CONFIG.base, active: true, start: '', end: '' });
-  const game = games.find(g => g.id === selected);
+  const eligible = catalogEligibleGames(games);
+  const game = eligible.find(g => g.id === selected);
   const pinRoute = parseUrl(pin.path, '', dict);
   const route: CatalogState = pinRoute.kind === 'ok' ? pinRoute.state : { page: 1 };
-  const same = game?.rating ? sortGames(games.filter(g => g.rating?.value === game.rating?.value)) : [];
+  const same = game?.rating ? sortGames(eligible.filter(g => g.rating?.value === game.rating?.value)) : [];
+  const moveGame = (from: number, to: number) => {
+    const reordered = move(same, from, to);
+    const priorities = Object.fromEntries(reordered.map((item, index) => {
+      const priority = reordered.length - index;
+      return [item.id, { ...item, priority, url: item.url || undefined }];
+    }));
+    change({ ...draft, games: { ...draft.games, ...priorities } });
+  };
   const update = (patch: Partial<Pin>) => setPin({ ...pin, ...patch });
   return <div className="adm-form">
     <h2>Приоритет при одинаковой оценке</h2>
-    <GameChoices games={games} value={selected} change={select} searchLabel="Поиск игры для приоритета" />
-    {game && <>
-      <Input label="Приоритет" type="number" value={game.priority ?? 0} change={v => apply({ ...game, priority: +v })} />
-      <p>{same.length} игр с такой оценкой. Текущая позиция в группе: {same.findIndex(g => g.id === game.id) + 1 || '—'}.</p>
-      <div className="adm-actions">
-        <button disabled={!same.length || same[0] === game} onClick={() => apply({ ...game, priority: Math.max(...same.map(g => g.priority ?? 0)) + 1 })}>В начало группы</button>
-        <button disabled={!same.length || same[same.length - 1] === game} onClick={() => apply({ ...game, priority: Math.min(...same.map(g => g.priority ?? 0)) - 1 })}>В конец группы</button>
-      </div>
+    <GameChoices games={eligible} value={selected} change={select} searchLabel="Поиск игры для приоритета" />
+    {game?.rating && <>
+      <p>Оценка {formatRating(game.rating.value)} · игр в группе {same.length}</p>
+      <div className="adm-table"><table><thead><tr><th>Место</th><th>Игра</th><th>Порядок</th></tr></thead>
+        <tbody>{same.map((item, index) => <tr key={item.id}>
+          <td>{index + 1}</td>
+          <td>{item.id === selected ? <strong>{item.name}</strong> : item.name}</td>
+          <td><Move index={index} count={same.length} change={to => moveGame(index, to)} /></td>
+        </tr>)}</tbody>
+      </table></div>
     </>}
     <h2>Временные закрепления</h2>
     <p className="adm-note">Закрепление применяется при сортировке «Высокая оценка», если игра соответствует фильтрам и допуску в каталог.</p>
@@ -127,24 +139,34 @@ export function CollectionsEditor({ draft, change }: { draft: AdminState; change
   return <div className="adm-form"><h2>Подборки</h2>
     <Choice label="Тип подборок" value={kind} change={v => set(v as typeof kind)}
       options={[{ id: 'upper', label: 'Верхние плашки' }, { id: 'lower', label: 'Нижние материалы' }]} />
+    {kind === 'lower' && <BlockDisplay block={draft.blocks.collections}
+      update={patch => change({ ...draft, blocks: { ...draft.blocks, collections: { ...draft.blocks.collections, ...patch } } })} />}
     <StoryList key={kind} items={draft[kind]} change={v => change({ ...draft, [kind]: v })} kind={kind} />
   </div>;
 }
 
-const configurableBlocks = blockKeys.filter(id => id !== 'editorial');
-type ConfigurableBlock = Exclude<BlockKey, 'editorial'>;
+const configurableBlocks = blockKeys.filter(id => id !== 'editorial' && id !== 'collections');
+type ConfigurableBlock = typeof configurableBlocks[number];
+
+function BlockDisplay({ block, update }: { block: Block; update: (patch: Partial<Block>) => void }) {
+  return <div className="adm-row">
+    <Input label="Заголовок блока" value={block.title} change={title => update({ title })} />
+    <Input label="Количество элементов" type="number" value={block.limit} change={v => update({ limit: +v })} />
+    <Toggle label="Показывать блок" checked={block.visible} change={visible => update({ visible })} />
+  </div>;
+}
 
 export function Blocks({ draft, games, change }: { draft: AdminState; games: Game[]; change: Change }) {
   const [key, select] = useState<ConfigurableBlock>('recent');
   const [pick, setPick] = useState('');
   const block = draft.blocks[key];
   const update = (patch: Partial<typeof block>) => change({ ...draft, blocks: { ...draft.blocks, [key]: { ...block, ...patch } } });
-  const orderedBlocks = draft.blockOrder.filter(id => id !== 'editorial');
+  const orderedBlocks = draft.blockOrder.filter(id => id !== 'editorial' && id !== 'collections');
   const index = orderedBlocks.indexOf(key);
   const moveBlock = (to: number) => {
     const reordered = move(orderedBlocks, index, to);
     let position = 0;
-    const blockOrder = draft.blockOrder.map(id => id === 'editorial' ? id : reordered[position++]);
+    const blockOrder = draft.blockOrder.map(id => id === 'editorial' || id === 'collections' ? id : reordered[position++]);
     change({ ...draft, blockOrder });
   };
   const isRelease = key === 'recent' || key === 'upcoming';
@@ -157,11 +179,7 @@ export function Blocks({ draft, games, change }: { draft: AdminState; games: Gam
     <div className="adm-row"><Choice label="Блок" value={key} change={v => { select(v as ConfigurableBlock); setPick(''); }}
       options={configurableBlocks.map(id => ({ id, label: blockTitles[id] }))} />
       <Move index={index} count={orderedBlocks.length} change={moveBlock} /></div>
-    <div className="adm-row">
-      <Input label="Заголовок блока" value={block.title} change={title => update({ title })} />
-      <Input label="Количество элементов" type="number" value={block.limit} change={v => update({ limit: +v })} />
-      <Toggle label="Показывать блок" checked={block.visible} change={visible => update({ visible })} />
-    </div>
+    <BlockDisplay block={block} update={update} />
     {key === 'recent' && <Input label="Период недавних релизов, дней" type="number" value={draft.settings.recentDays}
       change={v => change({ ...draft, settings: { ...draft.settings, recentDays: +v } })} />}
     {isMedia && <>

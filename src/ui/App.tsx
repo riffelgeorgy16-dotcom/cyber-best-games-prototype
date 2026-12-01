@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { activeStories, defaultAdmin, effectiveDictionaries, effectiveGames, orderedGames, type AdminState } from '../admin/model';
+import { activeStories, defaultAdmin, effectiveDictionaries, effectiveGames, gameOrder, type AdminState } from '../admin/model';
 import { CONFIG } from '../core/config';
 import { parseUrl, buildUrl, buildPath } from '../core/route';
 import { paginate } from '../core/catalog';
@@ -83,8 +83,8 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
   }, [url]);
 
   const state: CatalogState | null = route.kind === 'ok' ? route.state : null;
-  const sorted = useMemo(() => (state ? orderedGames(ALL, state, config) : []), [ALL, state, config]);
-  const slice = useMemo(() => paginate(sorted, state?.page ?? 1, perPage), [sorted, state, perPage]);
+  const order = useMemo(() => state ? gameOrder(ALL, state, config) : undefined, [ALL, state, config]);
+  const slice = useMemo(() => paginate(order?.games ?? [], state?.page ?? 1, perPage), [order, state, perPage]);
   const notFound = route.kind === 'not_found' || (state !== null && slice.outOfRange && slice.total > 0);
   const notFoundReason =
     route.kind === 'not_found' ? route.reason : notFound ? `Страницы ${state?.page} нет: всего страниц ${slice.pages}` : '';
@@ -111,7 +111,7 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
     go(buildUrl({ ...state, page: state.page + 1 }));
   };
   const start = appendFrom !== null && state && appendFrom < state.page ? appendFrom : null;
-  const shown = start !== null && state ? sorted.slice((start - 1) * perPage, state.page * perPage) : slice.items;
+  const shown = start !== null && state ? (order?.games ?? []).slice((start - 1) * perPage, state.page * perPage) : slice.items;
   const shownOffset = start !== null ? (start - 1) * perPage : slice.offset;
   const allIssues = start !== null
     ? [...issues, { level: 'info' as const, code: 'more', what: `«Показать еще»: на экране страницы ${start}-${state?.page} (${shown.length} карточек). Метатеги и ItemList - по текущей странице ${state?.page}, как при прямом заходе` }]
@@ -201,7 +201,7 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
                   <Pagination state={state} pages={slice.pages} onNav={navigate} placement="top" />
                   <div className="grid">
                     {shown.map((g, i) => (
-                      <GameCard key={g.id} game={g} position={shownOffset + i + 1} dicts={D} onNav={navigate}
+                      <GameCard key={g.id} game={g} position={shownOffset + i + 1} pinned={order?.pinnedIds.has(g.id)} dicts={D} onNav={navigate}
                         onHoverGame={setHoverGame} onFocusGame={setFocusGame}
                         readerRating={ratings.get(g.id)} onRate={() => openRating(g)} />
                     ))}

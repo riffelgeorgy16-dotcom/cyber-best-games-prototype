@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { defaultAdmin, effectiveDictionaries, effectiveGames, orderedGames } from '../src/admin/model';
+import { defaultAdmin, effectiveDictionaries, effectiveGames, gameOrder } from '../src/admin/model';
 import { readCatalogSnapshot } from './catalog-snapshot';
 import { paginate, formatRating } from '../src/core/catalog';
 import { catalogEligibleGames } from '../src/core/releases';
@@ -37,7 +37,7 @@ genres.forEach((g) => plats.forEach((p) => years.forEach((y) => states.push({ pa
 let n = 0;
 for (const entry of states) {
   const s = { ...entry, defaultSort: config.settings.defaultSort };
-  const list = orderedGames(G, s, config);
+  const { games: list, pinnedIds } = gameOrder(G, s, config);
   if (list.length < config.settings.minIndexable) continue; // только индексируемые страницы
   const slice = paginate(list, 1, config.settings.perPage);
   const seo = computeSeo(s, slice, D, { minIndexable: config.settings.minIndexable, page: config.pages[buildPath(s)], template: config.templates[pageType(s) as keyof typeof config.templates] });
@@ -58,7 +58,7 @@ for (const entry of states) {
       const name = esc(g.name);
       const title = g.url ? `<a href="${esc(g.url)}">${name}</a>` : name;
       const score = g.rating ? ` ${formatRating(g.rating.value)}` : '';
-      return `<li>${title}${score}</li>`;
+      return `<li>${title}${score}${pinnedIds.has(g.id) ? ' <span>Закреплено</span>' : ''}</li>`;
     }).join('') +
     `</ol>${sections}</div>`;
   const html = tpl

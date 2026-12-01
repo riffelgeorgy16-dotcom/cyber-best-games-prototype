@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import games from '../data/games.json';
+import cyberTagIds from '../data/cyber-tag-ids.json';
 import dictionaries from '../data/dictionaries.json';
 import releases from '../data/releases.json';
 import chips from '../data/collections.json';
@@ -39,7 +40,7 @@ const rating = z.object({
 });
 export const gameSchema = z.object({
   id: slug, name, nameRu: text.optional(), aliases: z.array(text).optional(), url: link.optional(),
-  tagId: slug.optional(), description: text.optional(), subscribers: integer.min(0), releaseDate: date,
+  tagId: slug.optional(), cyberTagId: text.regex(/^(?:[1-9]\d*)?$/, 'Укажите числовой ID тега Кибера').optional(), description: text.optional(), subscribers: integer.min(0), releaseDate: date,
   datePrecision: z.enum(['day', 'month', 'year']), year: integer.min(0).max(9999),
   status: z.enum(statuses).optional(), excluded: z.boolean().optional(), priority: integer.optional(),
   genres: z.array(slug), platforms: z.array(slug), rating: rating.optional(),
@@ -80,7 +81,11 @@ export type SeoEntry = z.infer<typeof seo>;
 export type Pin = z.infer<typeof pin>;
 
 export const baseDictionaries = dictionaries as unknown as Dictionaries;
-const rawGames = games.games as unknown as Game[];
+const rawGames = (games.games as unknown as Game[]).map(game => ({
+  ...game,
+  cover: game.cover || undefined,
+  coverSource: game.coverSource || undefined,
+}));
 export const defaultGames: Game[] = [...rawGames, ...releases.releases
   .filter(r => !rawGames.some(g => g.id === r.id))
   .map(({ source, datePrecision, status, ...r }): Game => ({ ...r, datePrecision: datePrecision as Game['datePrecision'], status: status as Game['status'], subscribers: 0,
@@ -106,7 +111,10 @@ export function gameStatus(game: Game, today = todayISO()): NonNullable<Game['st
 export function effectiveGames(state: AdminState) {
   const records = new Map(defaultGames.map(g => [g.id, g]));
   for (const game of Object.values(state.games)) records.set(game.id, game);
-  return [...records.values()];
+  const tagIds: Record<string, string> = cyberTagIds;
+  return Array.from(records.values(), game => game.cyberTagId === undefined && Object.prototype.hasOwnProperty.call(tagIds, game.id)
+    ? { ...game, cyberTagId: tagIds[game.id] }
+    : game);
 }
 
 export function originalChoices(kind: FilterKind) {
@@ -145,9 +153,9 @@ export function effectiveDictionaries(state: AdminState): Dictionaries {
   return result;
 }
 
-export function orderedGames(games: Game[], route: CatalogState, state: AdminState, today = todayISO()) {
+export function gameOrder(games: Game[], route: CatalogState, state: AdminState, today = todayISO()) {
   const sorted = filterGames(games, { ...route, defaultSort: route.defaultSort ?? state.settings.defaultSort });
-  if ((route.sort ?? route.defaultSort ?? state.settings.defaultSort) !== 'rating-desc' || !state.pins.length) return sorted;
+  if ((route.sort ?? route.defaultSort ?? state.settings.defaultSort) !== 'rating-desc' || !state.pins.length) return { games: sorted, pinnedIds: new Set<string>() };
   const path = buildPath(route);
   const eligible = new Map(sorted.map(g => [g.id, g]));
   const applicable = state.pins.filter(p => p.active && (!p.start || p.start <= today) && (!p.end || p.end >= today) &&
@@ -164,7 +172,11 @@ export function orderedGames(games: Game[], route: CatalogState, state: AdminSta
     nextPosition = position + 1;
     placed.add(game.id);
   }
-  return ordered;
+  return { games: ordered, pinnedIds: placed };
+}
+
+export function orderedGames(games: Game[], route: CatalogState, state: AdminState, today = todayISO()) {
+  return gameOrder(games, route, state, today).games;
 }
 
 export function availableGames(state: AdminState, today = todayISO()) {
@@ -191,6 +203,7 @@ export function validateGame(candidate: unknown, dict: Dictionaries, other: Game
   const duplicate = other.find(g => g.id !== editing && (g.id === game.id ||
     (game.wikidata && g.wikidata === game.wikidata) ||
     (game.tagId && g.tagId === game.tagId) ||
+    (game.cyberTagId && g.cyberTagId === game.cyberTagId) ||
     (game.url && normalizedUrl(g.url) === normalizedUrl(game.url))));
   if (duplicate) errors.push('Совпадение идентификатора или тега с «' + duplicate.name + '».');
   return { game, errors };

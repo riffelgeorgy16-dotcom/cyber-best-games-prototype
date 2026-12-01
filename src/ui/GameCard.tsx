@@ -74,6 +74,7 @@ function PlatformBadges({ slugs, d, onNav }: { slugs: string[]; d: Dictionaries;
 type GameCardProps = {
   game: Game;
   position: number;
+  pinned?: boolean;
   dicts: Dictionaries;
   onNav: (url: string) => void;
   readerRating?: ReaderRating;
@@ -82,7 +83,7 @@ type GameCardProps = {
   onFocusGame?: (id: string | null) => void;
 };
 
-export function GameCard({ game: g, position, dicts: d, onNav, readerRating, onRate, onHoverGame, onFocusGame }: GameCardProps) {
+export function GameCard({ game: g, position, pinned, dicts: d, onNav, readerRating, onRate, onHoverGame, onFocusGame }: GameCardProps) {
   const genres = g.genres.map((s) => ({ t: d.genres[s].name, u: buildUrl({ genre: s, page: 1 }) }));
   return (
     <article className="card"
@@ -98,6 +99,7 @@ export function GameCard({ game: g, position, dicts: d, onNav, readerRating, onR
       onBlur={onFocusGame && ((event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onFocusGame(null);
       })}>
+      {pinned && <span className="card-pin">Закреплено</span>}
       {g.url ? (
         <a className="cover-link" href={g.url} tabIndex={-1} aria-hidden>
           <Cover g={g} />

@@ -64,13 +64,13 @@ export function GameChoices({ games, value, change, searchLabel }: {
   const [search, setSearch] = useState('');
   const sorted = useMemo(() => [...games].sort((a, b) => a.name.localeCompare(b.name, 'ru')), [games]);
   const query = normalize(search);
-  const matches = sorted.filter(g => matchesName(g, query) || g.id.includes(search.trim().toLowerCase()));
+  const matches = sorted.filter(g => matchesName(g, query) || (g.cyberTagId ?? '').includes(search.trim()));
   const selected = sorted.find(g => g.id === value);
   const options = selected && !matches.includes(selected) ? [selected, ...matches] : matches;
   return <div className="adm-row">
     <Input label={searchLabel} type="search" value={search} change={setSearch} />
     <Choice label="Игра" value={value} change={change} empty={matches.length ? 'Выберите игру' : 'Совпадений нет'}
-      options={options.map(g => ({ id: g.id, label: g.name + ' · ' + g.id }))} />
+      options={options.map(g => ({ id: g.id, label: g.cyberTagId ? g.name + ' · ' + g.cyberTagId : g.name }))} />
   </div>;
 }
 

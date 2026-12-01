@@ -11,7 +11,7 @@ import { Transfer } from './Transfer';
 import { Input } from './fields';
 import './admin.css';
 
-const tabs = ['SEO', 'Игры', 'Порядок игр', 'Фильтры', 'Подборки', 'Блоки страницы', 'SEO-тексты', 'Импорт и экспорт', 'Настройки', 'История изменений'] as const;
+const tabs = ['SEO', 'Игры', 'Порядок игр', 'Фильтры', 'Подборки', 'Блоки страницы', 'Импорт и экспорт', 'Настройки', 'История изменений'] as const;
 type Tab = typeof tabs[number];
 
 function differences(event: Change) {
@@ -76,16 +76,13 @@ export function Admin({ initial, warning, onSave, onPreview }: {
       void save(entry.before, 'Восстановление', entry.name);
     }
   };
-  const updateBlock = (key: 'recent' | 'upcoming', limit: number) =>
-    change({ ...draft, blocks: { ...draft.blocks, [key]: { ...draft.blocks[key], limit } } });
   const page = {
     SEO: <Editorial draft={draft} dict={dict} change={change} />,
     'Игры': <Games games={games} dict={dict} selected={selected} setSelected={select} apply={apply} />,
-    'Порядок игр': <GameOrder games={games} dict={dict} draft={draft} change={change} apply={apply} />,
+    'Порядок игр': <GameOrder games={games} dict={dict} draft={draft} change={change} />,
     'Фильтры': <FilterEditor draft={draft} change={change} />,
     'Подборки': <CollectionsEditor draft={draft} change={change} />,
     'Блоки страницы': <Blocks draft={draft} games={games} change={change} />,
-    'SEO-тексты': <Editorial onlyText draft={draft} dict={dict} change={change} />,
     'Импорт и экспорт': <Transfer draft={draft} dict={dict} games={games} selected={selected} change={change} />,
     'Настройки': <div className="adm-form"><h2>Настройки</h2>
       <Input label="Игр на страницу (1–100)" type="number" value={draft.settings.perPage}
@@ -93,10 +90,6 @@ export function Admin({ initial, warning, onSave, onPreview }: {
       <Input label="Минимум для индексации (3–100)" type="number" value={draft.settings.minIndexable}
         change={v => change({ ...draft, settings: { ...draft.settings, minIndexable: +v } })} />
       <p className="adm-note">Порог можно увеличить. Поиск, пустые страницы и страницы с пользовательскими параметрами закрываются по действующим правилам.</p>
-      <Input label="Недавних релизов в блоке" type="number" value={draft.blocks.recent.limit} change={v => updateBlock('recent', +v)} />
-      <Input label="Ожидаемых релизов в блоке" type="number" value={draft.blocks.upcoming.limit} change={v => updateBlock('upcoming', +v)} />
-      <Input label="Период недавних релизов (1–365 дней)" type="number" value={draft.settings.recentDays}
-        change={v => change({ ...draft, settings: { ...draft.settings, recentDays: +v } })} />
       <button className="adm-danger" onClick={() => {
         if (confirm('Восстановить исходные игры и настройки в черновике?')) { resetChild(resetKey + 1); change(defaultAdmin); }
       }}>Восстановить исходные данные</button>

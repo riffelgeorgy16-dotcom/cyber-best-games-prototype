@@ -7,7 +7,7 @@ import { catalogEligibleGames, selectReleaseBlocks } from '../src/core/releases'
 import { paginate } from '../src/core/catalog';
 import { computeSeo } from '../src/core/seo';
 import { buildUrl, classifySegment, parseUrl } from '../src/core/route';
-import { defaultAdmin, effectiveDictionaries, orderedGames, originalChoices, parseAdmin } from '../src/admin/model';
+import { defaultAdmin, effectiveDictionaries, effectiveGames, gameOrder, orderedGames, originalChoices, parseAdmin } from '../src/admin/model';
 import { previewSheet } from '../src/admin/sheets';
 import type { Game } from '../src/core/types';
 
@@ -33,6 +33,9 @@ describe('администрирование каталога', () => {
     expect(orderedGames(games, { page: 1, platform: 'pc' }, state, '2026-11-27').map(g => g.id)).toEqual(['c', 'a', 'b']);
     expect(orderedGames(games, { page: 1, platform: 'pc', sort: 'alpha' }, state, today).map(g => g.id)).toEqual(['a', 'b', 'c']);
     expect(orderedGames(games, { page: 1 }, state, today).map(g => g.id)).toEqual(['c', 'a', 'b']);
+    expect([...gameOrder(games, { page: 1, platform: 'pc' }, state, today).pinnedIds]).toEqual(['b']);
+    expect(gameOrder(games, { page: 1, platform: 'pc', sort: 'alpha' }, state, today).pinnedIds.size).toBe(0);
+    expect(gameOrder(games, { page: 1 }, state, today).pinnedIds.size).toBe(0);
   });
 
   it('берёт редакционные статусы и учитывает закрепление только среди подходящих релизов', () => {
@@ -90,6 +93,27 @@ describe('администрирование каталога', () => {
     expect(original.rating?.value).toBe(7);
     const clearing = previewSheet(data, { id: 0, description: 2 }, [original], dict, true);
     expect(clearing[0].game?.description).toBe('');
+  });
+
+  it('сохраняет внутренний ID и добавляет числовой ID тега к ранее отредактированным играм', () => {
+    const game = sample('007-first-light', 9, { name: '007 First Light' });
+    const state = { ...defaultAdmin, games: { [game.id]: game } };
+    expect(effectiveGames(state).find(item => item.id === game.id)).toMatchObject({
+      id: '007-first-light', cyberTagId: '161159731', rating: game.rating,
+    });
+  });
+
+  it('добавляет новые записи из таблицы по названию и пропускает повторы', () => {
+    const original = sample('original', 7, { name: 'Существующая игра', cyberTagId: '123' });
+    const data = { headers: ['name', 'tag_id', 'priority'],
+      rows: [{ line: 2, cells: ['Новая игра', '456', '10'] }, { line: 3, cells: ['Новая игра', '', ''] },
+        { line: 4, cells: ['Существующая игра', '', ''] }, { line: 5, cells: ['Другой заголовок', '123', ''] }] };
+    const dict = effectiveDictionaries(defaultAdmin);
+    const rows = previewSheet(data, { name: 0, cyberTagId: 1, priority: 2 }, [original], dict, false, true);
+    expect(rows[0]).toMatchObject({ action: 'new', errors: [], game: { name: 'Новая игра', cyberTagId: '456' } });
+    expect(rows[0].game?.id).toBeTruthy();
+    expect(rows[0].game?.priority).toBeUndefined();
+    expect(rows.slice(1).every(row => row.errors.length)).toBe(true);
   });
 
   it('применяет ручной состав, ограничения и порядок блоков при рендеринге', () => {

@@ -12,8 +12,8 @@ import { Choice, Field, Input, PagePicker, Toggle } from './fields';
 export const pageNames = { genre: 'Жанр', platform: 'Платформа', year: 'Год', genre_platform: 'Жанр и платформа',
   genre_year: 'Жанр и год', platform_year: 'Платформа и год', genre_platform_year: 'Жанр, платформа и год' };
 
-export function Editorial({ draft, dict, change, onlyText = false }: {
-  draft: AdminState; dict: Dictionaries; change: (next: AdminState) => void; onlyText?: boolean;
+export function Editorial({ draft, dict, change }: {
+  draft: AdminState; dict: Dictionaries; change: (next: AdminState) => void;
 }) {
   const [mode, select] = useState('main');
   const [page, choose] = useState<CatalogState>({ page: 1 });
@@ -38,30 +38,28 @@ export function Editorial({ draft, dict, change, onlyText = false }: {
   const changeCopy = (patch: Partial<NonNullable<SeoEntry['copy']>>) =>
     set({ ...entry, copy: { ...entry.copy, ...patch } });
   return <div className="adm-form">
-    <h2>{onlyText ? 'SEO-тексты' : 'SEO'}</h2>
+    <h2>SEO</h2>
     <div className="adm-row">
       <Choice label="Уровень SEO" value={mode} change={select}
         options={[{ id: 'main', label: 'Главная каталога' }, { id: 'page', label: 'Конкретная страница' },
-          ...(!onlyText ? [{ id: 'template', label: 'Шаблон страниц' }] : [])]} />
+          { id: 'template', label: 'Шаблон страниц' }]} />
       {mode === 'template' && <Choice label="Тип шаблона" value={type} change={v => setType(v as typeof type)}
         options={pageTypes.map(id => ({ id, label: pageNames[id] }))} />}
     </div>
     {mode === 'page' && <PagePicker dict={dict} page={page} change={choose} />}
     {mode === 'template' && <p className="adm-note">Переменные: [[жанр]], [[платформа]], [[год]]. Для предпросмотра выбрана страница {path}.</p>}
-    {!onlyText && <>
-      {(['h1', 'title', 'description'] as const).map(field => <div key={field}>
-        <Field label={field === 'h1' ? 'H1' : field === 'title' ? 'Title' : 'Description'}>
-          <textarea rows={field === 'description' ? 3 : 1} value={entry[field] ?? ''} placeholder={preview[field]}
-            onChange={e => set({ ...entry, [field]: e.target.value || undefined })} />
-        </Field>
-        {field !== 'h1' && <small>{(entry[field] ?? preview[field]).length} симв.</small>}
-      </div>)}
-      <dl className="adm-preview">
-        <dt>Итоговый URL</dt><dd>{preview.url}</dd>
-        <dt>Canonical</dt><dd>{preview.canonical}</dd><dt>Robots</dt><dd>{preview.robots}</dd>
-        <dt>H1</dt><dd>{preview.h1}</dd><dt>Title</dt><dd>{preview.title}</dd><dt>Description</dt><dd>{preview.description}</dd>
-      </dl>
-    </>}
+    {(['h1', 'title', 'description'] as const).map(field => <div key={field}>
+      <Field label={field === 'h1' ? 'H1' : field === 'title' ? 'Title' : 'Description'}>
+        <textarea rows={field === 'description' ? 3 : 1} value={entry[field] ?? ''} placeholder={preview[field]}
+          onChange={e => set({ ...entry, [field]: e.target.value || undefined })} />
+      </Field>
+      {field !== 'h1' && <small>{(entry[field] ?? preview[field]).length} симв.</small>}
+    </div>)}
+    <dl className="adm-preview">
+      <dt>Итоговый URL</dt><dd>{preview.url}</dd>
+      <dt>Canonical</dt><dd>{preview.canonical}</dd><dt>Robots</dt><dd>{preview.robots}</dd>
+      <dt>H1</dt><dd>{preview.h1}</dd><dt>Title</dt><dd>{preview.title}</dd><dt>Description</dt><dd>{preview.description}</dd>
+    </dl>
     <Input label="Заголовок SEO-текста" value={entry.copy?.heading} change={heading => changeCopy({ heading: heading || undefined })} />
     <Field label="SEO-текст"><textarea rows={9} value={entry.copy?.body ?? ''}
       placeholder={copy?.paragraphs.join('\n\n')} onChange={e => changeCopy({ body: e.target.value || undefined })} /></Field>
