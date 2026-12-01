@@ -124,7 +124,46 @@ main { padding: 18px 0 40px; }
 .cover-link { display: block; aspect-ratio: 460 / 215; background: #dde3ec; }
 .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-ph { display: flex; align-items: center; justify-content: center; padding: 10px; text-align: center; color: #fff; font-weight: 800; font-size: 15px; background: linear-gradient(135deg, #1f5eff, #12235a); }
-.card-pin { position: absolute; z-index: 1; top: 8px; left: 8px; border-radius: 6px; padding: 4px 8px; background: #192b4d; color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
+.recommendations {
+  margin-bottom: 24px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #141f38;
+  color: #fff;
+}
+.recommendations-header { margin-bottom: 16px; padding-left: 12px; border-left: 4px solid #4875ff; }
+.recommendations-header h2, .catalog-grid-title { margin: 0; font-size: 23px; font-weight: 650; line-height: 1.2; }
+.recommendations-header p { margin: 4px 0 0; color: #b4c3e3; font-size: 14px; }
+.catalog-grid-title { margin-bottom: 12px; }
+.recommendations .card {
+  --ink2: #b4c3e3;
+  --blue: #a6bfff;
+  --score-empty: #46536d;
+  min-width: 0;
+  background: #23314d;
+  border-color: #3d4c68;
+  color: #fff;
+}
+.recommendations .card .reader-rate { background: #354867; color: #e4ecff; }
+.recommendations .card .reader-rate:is(:hover, .is-rated) { background: #40567c; }
+.recommendations .card .catalog-score { color: #b4c3d5; }
+.recommendations .card .catalog-score.score-high { color: #62d7a1; }
+.recommendations .card .catalog-score.score-mid { color: #e8c36a; }
+.recommendations .card .cover-link { text-decoration: none; }
+.recommendations .card .cover-ph { background: linear-gradient(135deg, #354867, #141f38); overflow-wrap: anywhere; }
+.recommendations .card .b-pc { color: #e0e6f0; border-color: #68758a; background: #39455b; }
+.recommendations .card .b-ps { color: #c0d3ff; border-color: #5c7abb; background: #293f6b; }
+.recommendations .card .b-xb { color: #abdfb8; border-color: #538465; background: #254939; }
+.recommendations .card .b-nn { color: #ffd1d1; border-color: #996176; background: #54344a; }
+.recommendations .card .b-sg { color: #c2dcf5; border-color: #6984a2; background: #30455f; }
+.recommendations .card .b-vr { color: #e3c9ff; border-color: #826aab; background: #473962; }
+.recommendations .card :is(a, button):focus-visible { outline: 2px solid #a6bfff; outline-offset: 2px; }
+@media (max-width: 620px) {
+  .recommendations .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .recommendations .grid { grid-template-columns: minmax(0, 1fr); }
+}
 .card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 5px; flex: 1; font-size: 13px; }
 .card-top { display: flex; justify-content: flex-end; align-items: center; }
 .pos { font-size: 12px; color: var(--ink2); font-weight: 600; }

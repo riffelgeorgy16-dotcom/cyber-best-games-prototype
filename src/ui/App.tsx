@@ -113,6 +113,10 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
   const start = appendFrom !== null && state && appendFrom < state.page ? appendFrom : null;
   const shown = start !== null && state ? (order?.games ?? []).slice((start - 1) * perPage, state.page * perPage) : slice.items;
   const shownOffset = start !== null ? (start - 1) * perPage : slice.offset;
+  const firstUnpinned = shownOffset === 0 && order?.pinnedIds.size
+    ? shown.findIndex(game => !order.pinnedIds.has(game.id))
+    : 0;
+  const featuredCount = firstUnpinned < 0 ? shown.length : firstUnpinned;
   const allIssues = start !== null
     ? [...issues, { level: 'info' as const, code: 'more', what: `«Показать еще»: на экране страницы ${start}-${state?.page} (${shown.length} карточек). Метатеги и ItemList - по текущей странице ${state?.page}, как при прямом заходе` }]
     : issues;
@@ -124,6 +128,11 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
     go(to);
   };
   const openRating = (game: Game) => { setSavedRating(null); setRatingGame(game); };
+  const renderCatalogCard = (game: Game, index: number) => (
+    <GameCard key={game.id} game={game} position={shownOffset + index + 1}
+      dicts={D} onNav={navigate} onHoverGame={setHoverGame} onFocusGame={setFocusGame}
+      readerRating={ratings.get(game.id)} onRate={() => openRating(game)} />
+  );
   const openMyRatings = () => { setSavedRating(null); setShowRatings(true); };
   const saveRating = (rating: ReaderRating) => {
     if (!ratingGame) return;
@@ -199,13 +208,17 @@ export function App({ config = defaultAdmin }: { config?: AdminState }) {
               ) : (
                 <>
                   <Pagination state={state} pages={slice.pages} onNav={navigate} placement="top" />
-                  <div className="grid">
-                    {shown.map((g, i) => (
-                      <GameCard key={g.id} game={g} position={shownOffset + i + 1} pinned={order?.pinnedIds.has(g.id)} dicts={D} onNav={navigate}
-                        onHoverGame={setHoverGame} onFocusGame={setFocusGame}
-                        readerRating={ratings.get(g.id)} onRate={() => openRating(g)} />
-                    ))}
-                  </div>
+                  {featuredCount > 0 && (
+                    <section className="recommendations" aria-labelledby="recommendations-title">
+                      <div className="recommendations-header">
+                        <h2 id="recommendations-title">Рекомендует КИБЕР</h2>
+                        <p>Игры, на которые стоит обратить внимание.</p>
+                      </div>
+                      <div className="grid">{shown.slice(0, featuredCount).map(renderCatalogCard)}</div>
+                    </section>
+                  )}
+                  {featuredCount > 0 && <h2 className="catalog-grid-title">Все лучшие игры</h2>}
+                  <div className="grid">{shown.map(renderCatalogCard)}</div>
                   {state.page < slice.pages && (
                     <div className="more-wrap">
                       <button className="btn btn-more" onClick={showMore}>
